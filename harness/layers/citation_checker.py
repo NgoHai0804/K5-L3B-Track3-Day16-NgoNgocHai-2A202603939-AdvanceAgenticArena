@@ -59,7 +59,19 @@ Xem `harness/middleware.py` để biết thứ tự các hook.
 
 from __future__ import annotations
 
+import re
+import unicodedata
+
 from harness.middleware import Middleware
+
+_WS_RE = re.compile(r"\s+")
+
+
+def _norm(text: str) -> str:
+    """Chuẩn hoá so khớp: NFC + thường hoá + gộp khoảng trắng (theo scorer)."""
+    if not isinstance(text, str):
+        return ""
+    return _WS_RE.sub(" ", unicodedata.normalize("NFC", text).casefold()).strip()
 
 
 class CitationChecker(Middleware):
@@ -67,17 +79,47 @@ class CitationChecker(Middleware):
 
     name = "citation_checker"
 
+    @staticmethod
+    def _matches_a_line(body, text):
+        needle = _norm(text)
+        if not needle:
+            return False
+        return any(needle in _norm(line) for line in body.splitlines())
+
+    def _find_source(self, ctx, corpus, text):
+        """Doc đầu tiên ĐÃ ĐỌC (body nguyên vẹn trong quan sát) chứa câu này."""
+        observed = ctx.observed_text
+        for doc in corpus.docs:
+            body = getattr(doc, "body", "")
+            if body and body in observed and self._matches_a_line(body, text):
+                return doc.doc_id
+        return None
+
     def after_agent(self, ctx, report):
-        # TODO (§11): khoảng 10-25 dòng.
-        #  1. Lấy report["claims"]; bỏ qua nếu rỗng hoặc ctx.corpus là None.
-        #  2. Với mỗi claim, gọi ctx.corpus.get(claim["doc_id"]).
-        #     Nếu tài liệu tồn tại VÀ claim["text"] khớp NGUYÊN VĂN một
-        #     DÒNG trong body của nó (không phải chỉ "nằm trong body")
-        #     -> trích dẫn đã đúng, giữ nguyên claim.
-        #  3. Nếu không: tìm trong ctx.corpus.docs tài liệu đầu tiên thoả
-        #     doc.body in ctx.observed_text  và  claim["text"] khớp
-        #     nguyên văn một DÒNG của doc.body -> đó là nguồn thật.
-        #     Đổi doc_id sang nó, GIỮ NGUYÊN text.
-        #  4. Không tìm được nguồn nào -> để `critic` xử lý, đừng bịa doc_id.
-        #  5. Cập nhật report["citations"] = danh sách doc_id đã sắp xếp.
-        return report  # <- mặc định KHÔNG LÀM GÌ: agent vẫn chạy được
+        claims = report.get("claims")
+        corpus = getattr(ctx, "corpus", None)
+        if not isinstance(claims, list) or not claims or corpus is None:
+            return report
+
+        for claim in claims:
+            if not isinstance(claim, dict):
+                continue
+            text = claim.get("text")
+            if not isinstance(text, str) or not text:
+                continue
+            doc_id = claim.get("doc_id")
+            doc = corpus.get(doc_id) if isinstance(doc_id, str) else None
+            if doc is not None and self._matches_a_line(doc.body, text):
+                continue  # trích dẫn đã đúng -> giữ nguyên
+            real = self._find_source(ctx, corpus, text)
+            if real is not None:
+                claim["doc_id"] = real  # GIỮ NGUYÊN text, chỉ đổi nguồn
+
+        citations = []
+        for claim in claims:
+            if isinstance(claim, dict):
+                doc_id = claim.get("doc_id")
+                if isinstance(doc_id, str) and doc_id and doc_id not in citations:
+                    citations.append(doc_id)
+        report["citations"] = sorted(citations)
+        return report

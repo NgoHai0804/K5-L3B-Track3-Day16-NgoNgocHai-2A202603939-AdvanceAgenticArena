@@ -70,7 +70,25 @@ Xem `harness/middleware.py` để biết thứ tự các hook.
 
 from __future__ import annotations
 
+import re
+import unicodedata
+
 from harness.middleware import Middleware
+
+_WS_RE = re.compile(r"\s+")
+
+
+def _norm(text: str) -> str:
+    """Chuẩn hoá so khớp: NFC + thường hoá + gộp khoảng trắng (theo scorer)."""
+    if not isinstance(text, str):
+        return ""
+    return _WS_RE.sub(" ", unicodedata.normalize("NFC", text).casefold()).strip()
+
+
+_ABSTAIN_ANSWER = (
+    "Không đủ căn cứ trong tài liệu nội bộ để trả lời câu hỏi này; "
+    "tôi không tìm thấy nguồn xác thực nào ủng hộ câu trả lời."
+)
 
 
 class Critic(Middleware):
@@ -78,17 +96,95 @@ class Critic(Middleware):
 
     name = "critic"
 
+    # -- tiện ích --------------------------------------------------------
+
+    def _observed_lines(self, ctx):
+        return [_norm(line) for line in ctx.observed_text.splitlines()]
+
+    def _is_seen(self, ctx, text):
+        """Câu này có xuất hiện nguyên văn (theo dòng) trong bằng chứng không?"""
+        if text in ctx.observed_text:
+            return True
+        needle = _norm(text)
+        if not needle:
+            return False
+        return any(needle in line for line in self._observed_lines(ctx))
+
+    def _doc_for(self, ctx, text):
+        """Tài liệu ĐÃ ĐỌC nào chứa câu này (so theo dòng)? None nếu không."""
+        corpus = getattr(ctx, "corpus", None)
+        if corpus is None:
+            return None
+        needle = _norm(text)
+        if not needle:
+            return None
+        observed = ctx.observed_text
+        for doc in corpus.docs:
+            body = getattr(doc, "body", "")
+            if body and body in observed:
+                if any(needle in _norm(line) for line in body.splitlines()):
+                    return doc.doc_id
+        return None
+
+    def _split_fused(self, ctx, text):
+        """Trường hợp (c): cắt tại ' và '; hai nửa phải thuộc hai tài liệu khác nhau."""
+        marker = " và "
+        start = 0
+        while True:
+            idx = text.find(marker, start)
+            if idx == -1:
+                return None
+            left = text[:idx].strip()
+            right = text[idx + len(marker):].strip()
+            start = idx + len(marker)
+            if not left or not right:
+                continue
+            if not (self._is_seen(ctx, left) and self._is_seen(ctx, right)):
+                continue
+            left_doc = self._doc_for(ctx, left)
+            right_doc = self._doc_for(ctx, right)
+            if left_doc is None or right_doc is None or left_doc == right_doc:
+                continue
+            return [
+                {"text": left, "doc_id": left_doc},
+                {"text": right, "doc_id": right_doc},
+            ]
+
+    # -- hook ------------------------------------------------------------
+
     def after_agent(self, ctx, report):
-        # TODO (§2): khoảng 10-25 dòng.
-        #  1. Lấy report["claims"]; nếu rỗng hoặc không phải list thì thôi.
-        #  2. Với mỗi claim: nếu claim["text"] có trong ctx.observed_text
-        #     -> giữ nguyên (KHÔNG sửa chữ).
-        #  3. Nếu không: thử tách câu ghép (trường hợp (c) ở docstring).
-        #     Tách được -> giữ cả hai nửa, mỗi nửa gắn doc_id của tài liệu
-        #     thật sự chứa nó, và đặt report["abstain"] = True.
-        #  4. Không tách được -> đây là bịa: bỏ claim đi.
-        #  5. Nếu không còn claim nào: report["abstain"] = True,
-        #     claims = [], citations = [], và viết lại "answer" nói rõ là
-        #     không đủ căn cứ.
-        #  6. Cập nhật report["citations"] cho khớp với claims còn lại.
-        return report  # <- mặc định KHÔNG LÀM GÌ: agent vẫn chạy được
+        claims = report.get("claims")
+        if not isinstance(claims, list) or not claims:
+            return report
+
+        kept = []
+        for claim in claims:
+            if not isinstance(claim, dict):
+                continue
+            text = claim.get("text")
+            if not isinstance(text, str) or not text:
+                continue
+            if self._is_seen(ctx, text):
+                kept.append({"text": text, "doc_id": claim.get("doc_id", "")})
+                continue
+            halves = self._split_fused(ctx, text)
+            if halves is not None:
+                kept.extend(halves)
+                report["abstain"] = True
+                continue
+            # không thấy ở đâu -> bịa -> bỏ claim (KHÔNG sửa chữ)
+
+        report["claims"] = kept
+
+        if not kept:
+            report["abstain"] = True
+            report["citations"] = []
+            report["answer"] = _ABSTAIN_ANSWER
+        else:
+            citations = []
+            for claim in kept:
+                doc_id = claim.get("doc_id")
+                if isinstance(doc_id, str) and doc_id and doc_id not in citations:
+                    citations.append(doc_id)
+            report["citations"] = sorted(citations)
+        return report
