@@ -65,7 +65,7 @@ Xem `harness/middleware.py` để biết thứ tự các hook.
 from __future__ import annotations
 
 from arena.model import FINALIZE_SENTINEL
-from arena.tools import ToolResult  # noqa: F401  (dùng trong phần TODO)
+from arena.tools import ToolResult  # dùng trong wrap_tool_call
 
 from harness.middleware import Middleware
 
