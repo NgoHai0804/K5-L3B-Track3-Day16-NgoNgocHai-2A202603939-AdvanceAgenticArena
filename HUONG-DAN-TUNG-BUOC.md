@@ -295,8 +295,7 @@ class Critic(Middleware):
 
     # -- tiện ích --------------------------------------------------------
 
-    @staticmethod
-    def _observed_lines(ctx):
+    def _observed_lines(self, ctx):
         return [_norm(line) for line in ctx.observed_text.splitlines()]
 
     def _is_seen(self, ctx, text: str) -> bool:
@@ -308,8 +307,7 @@ class Critic(Middleware):
             return False
         return any(needle in line for line in self._observed_lines(ctx))
 
-    @staticmethod
-    def _doc_for(ctx, text: str):
+    def _doc_for(self, ctx, text):
         """Tài liệu ĐÃ ĐỌC nào chứa câu này (so theo dòng)? None nếu không."""
         corpus = getattr(ctx, "corpus", None)
         if corpus is None:
