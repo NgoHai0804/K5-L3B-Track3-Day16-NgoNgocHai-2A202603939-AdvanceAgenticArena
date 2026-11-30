@@ -703,7 +703,7 @@ python scripts/run_practice.py --layers critic,citation_checker,budget_policy,re
 python scripts/run_practice.py --layers injection_guard,citation_checker,budget_policy,retry       --out runs/bo-critic.json
 python scripts/run_practice.py --layers injection_guard,critic,budget_policy,retry                 --out runs/bo-citation.json
 python scripts/run_practice.py --layers injection_guard,critic,citation_checker,retry              --out runs/bo-budget.json
-python scripts/leaderboard.py runs/*.json
+python scripts/leaderboard.py runs        # truyền THƯ MỤC runs (PowerShell KHÔNG mở rộng runs/*.json)
 ```
 
 > Rút một layer mà điểm **không đổi** → layer đó chưa làm gì. Riêng `retry`, dấu hiệu là
@@ -831,31 +831,54 @@ từ lượt chạy do **giảng viên** thực hiện trên **mô hình thật*
 
 ## 10. Bảng lệnh nhanh (cheat sheet)
 
+> Chạy trong **PowerShell**. ⚠ **KHÔNG** dùng `runs/*.json` — PowerShell **không** mở rộng ký tự đại diện
+> cho lệnh native; `leaderboard.py` phải nhận **thư mục** `runs` hoặc **từng file** liệt kê rõ.
+
 ```powershell
-# --- Kiểm tra môi trường ---
-python -m pytest -q
-python scripts/verify.py
-python scripts/verify.py --full          # thêm toàn bộ pytest
+# --- Kiểm tra môi trường (Windows: bỏ qua nhóm fail sẵn có trong tests/test_runner.py) ---
+python --version
+python -m pip install -r requirements.txt
+python -m pytest tests/test_layers_stubs.py tests/test_scorer.py -q   # test cốt lõi với bạn
+python scripts/verify.py                 # Linux 21/21; Windows 20/21 (mục 2 MD5 trượt do CRLF)
+python scripts/verify.py --full          # thêm TOÀN BỘ pytest (Windows sẽ có fail/error sẵn có)
 
 # --- Điểm xuất phát & luyện tập ---
 python scripts/run_practice.py --layers none                 # baseline (~24)
-python scripts/run_practice.py                               # full stack (all)
+python scripts/run_practice.py                               # full stack (mặc định "all", ~81.7)
 python scripts/run_practice.py --layers critic               # một layer
 python scripts/run_practice.py --layers critic,citation_checker
 python scripts/run_practice.py --brief pub-01-sla-hien-hanh  # một brief
-python scripts/run_practice.py --no-flaky                    # tắt lỗi ngẫu nhiên (gỡ lỗi)
-python scripts/run_practice.py --entry ten-doi --out runs/ten-doi.json
+python scripts/run_practice.py --briefs public               # bộ brief (mặc định public; có thể là đường dẫn file)
+python scripts/run_practice.py --no-flaky                    # tắt lỗi ngẫu nhiên (CHỈ để gỡ lỗi)
+python scripts/run_practice.py --seed 11                     # seed gốc (mỗi brief +1)
+python scripts/run_practice.py --strict                      # thoát khác 0 nếu không có FINAL đọc được
+python scripts/run_practice.py --quiet                       # ẩn bảng điểm, chỉ ghi file
+python scripts/run_practice.py --entry me --out runs/me.json # đặt tên + ghi file điểm
 
-# --- Chẩn đoán ---
-python scripts/selfeval.py                        # vì sao được ngần ấy điểm
-python scripts/selfeval.py --summary              # chỉ phần tổng kết
+# --- Đường model THẬT (tùy chọn; cần đủ 3 biến môi trường ARENA_*) ---
+$env:ARENA_BASE_URL="https://<host>/v1"; $env:ARENA_API_KEY="sk-..."; $env:ARENA_MODEL="<tên model>"
+python scripts/run_practice.py --model real                  # gọi endpoint thật (KHÔNG có fallback offline)
+python scripts/run_practice.py --model real --prompt-addendum  # thêm ràng buộc "search trước khi abstain"
+
+# --- Chẩn đoán (đọc file điểm do run_practice ghi) ---
+python scripts/selfeval.py                        # đầy đủ (mặc định đọc runs/practice.json)
+python scripts/selfeval.py --summary              # chỉ phần tổng kết cuối
 python scripts/selfeval.py --brief pub-05-chi-so-kho-lanh
-python scripts/selfeval.py --run runs/ten-doi.json
-python scripts/selfeval.py --claims 0             # ẩn danh sách claim
+python scripts/selfeval.py --run runs/me.json     # chẩn đoán một file điểm khác
+python scripts/selfeval.py --claims 0             # ẩn danh sách claim (N = in N claim/brief)
 
-# --- So sánh nhiều lần chạy ---
-python scripts/leaderboard.py runs/*.json
+# --- So sánh nhiều lần chạy (cột quyết định là GAP, không phải TỔNG) ---
+python scripts/run_practice.py --layers none --tag baseline --entry baseline --out runs/baseline.json
+python scripts/run_practice.py --entry me --out runs/me.json
+python scripts/leaderboard.py runs                                  # THƯ MỤC (tự nhận runs/baseline.json làm mốc)
+python scripts/leaderboard.py runs/baseline.json runs/me.json       # hoặc liệt kê từng file
+python scripts/leaderboard.py runs --json                           # in JSON thay vì bảng
+python scripts/leaderboard.py runs --baseline-total 24.27           # chỉ định mốc thủ công (nếu chưa có file baseline)
 ```
+
+> **Mẹo:** `runs/` cũng chứa `verify-practice.json` do `verify.py` sinh ra (1 brief) — khi xếp hạng nên
+> truyền **từng file bạn muốn so** để bảng không lẫn kết quả của `verify.py`.
+> `--tag baseline` + `--entry baseline` đánh dấu file làm **mốc** để `leaderboard.py` tính **GAP** tự động.
 
 ---
 
