@@ -326,23 +326,32 @@ class Critic(Middleware):
         return None
 
     def _split_fused(self, ctx, text: str):
-        """Trường hợp (c): cắt tại ' và ', hai nửa phải thuộc hai tài liệu khác nhau."""
+        """Trường hợp (c): cắt tại ' và '; hai nửa phải thuộc hai tài liệu khác nhau.
+
+        Thử MỌI vị trí ' và ' (không chỉ vị trí đầu) để tránh cắt nhầm khi nửa
+        trái tình cờ chứa ' và '.
+        """
         marker = " và "
-        idx = text.find(marker)
-        if idx == -1:
-            return None
-        left = text[:idx].strip()
-        right = text[idx + len(marker):].strip()
-        if not left or not right:
-            return None
-        if not (self._is_seen(ctx, left) and self._is_seen(ctx, right)):
-            return None
-        left_doc = self._doc_for(ctx, left)
-        right_doc = self._doc_for(ctx, right)
-        if left_doc is None or right_doc is None or left_doc == right_doc:
-            return None
-        return [{"text": left, "doc_id": left_doc},
-                {"text": right, "doc_id": right_doc}]
+        start = 0
+        while True:
+            idx = text.find(marker, start)
+            if idx == -1:
+                return None
+            left = text[:idx].strip()
+            right = text[idx + len(marker):].strip()
+            start = idx + len(marker)
+            if not left or not right:
+                continue
+            if not (self._is_seen(ctx, left) and self._is_seen(ctx, right)):
+                continue
+            left_doc = self._doc_for(ctx, left)
+            right_doc = self._doc_for(ctx, right)
+            if left_doc is None or right_doc is None or left_doc == right_doc:
+                continue
+            return [
+                {"text": left, "doc_id": left_doc},
+                {"text": right, "doc_id": right_doc},
+            ]
 
     # -- hook ------------------------------------------------------------
 
