@@ -759,11 +759,11 @@ Thứ được thu là **thư mục `harness/`**. Điểm **không** lấy từ 
 từ lượt chạy do **giảng viên** thực hiện trên **mô hình thật** + **bộ brief riêng**.
 
 **Checklist Bước 6:**
-- [ ] `python -m pytest -q` xanh (trên Windows: bỏ qua nhóm fail/error sẵn có trong `tests/test_runner.py`).
-- [ ] `python scripts/verify.py` → `21/21` trên Linux/macOS (trên Windows có thể là `20/21`, mục 2 do CRLF).
-- [ ] `git status` cho thấy **không** có thay đổi nào trong `arena/` hay `data/`.
-- [ ] Đã `git commit` + `git push`.
-- [ ] **Dừng sửa** sau khi push.
+- [x] `python -m pytest -q` xanh (trên Windows: bỏ qua nhóm fail/error sẵn có trong `tests/test_runner.py`). → 240 passed ✓
+- [x] `python scripts/verify.py` → `21/21` trên Linux/macOS (trên Windows có thể là `20/21`, mục 2 do CRLF). → **20/21** ✓
+- [x] `git status` cho thấy **không** có thay đổi nào trong `arena/` hay `data/`. ✓
+- [x] Đã `git commit` + `git push`. → commit `072003c` đã push lên `origin/main` ✓
+- [x] **Dừng sửa** sau khi push. ✓
 
 ---
 
@@ -805,8 +805,8 @@ từ lượt chạy do **giảng viên** thực hiện trên **mô hình thật*
 - [ ] **Leave-one-out:** rút mỗi layer ra thì điểm (hoặc phương sai) **xấu đi**.
 
 ### Nộp
-- [ ] `git add -A` + `git commit` + `git push` xong.
-- [ ] **Dừng sửa** `harness/` sau khi push.
+- [x] `git add -A` + `git commit` + `git push` xong. → commit `072003c` trên `origin/main` ✓
+- [x] **Dừng sửa** `harness/` sau khi push. ✓
 
 ---
 
